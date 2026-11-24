@@ -1,5 +1,13 @@
 import Foundation
 
+/// Something the app reports while it is running, such as "plus.unlocked" or "game.firstExit".
+/// Steps of kind `.moment` wait for one.
+public struct FlowEvent: Hashable, Sendable, RawRepresentable, ExpressibleByStringLiteral {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(stringLiteral value: String) { self.rawValue = value }
+}
+
 /// What a step is for. The kind fixes when a step is offered and where it sits in the queue:
 /// required steps first, then what's new, then first-run onboarding.
 public enum FlowStepKind: Hashable, Sendable {
@@ -9,12 +17,16 @@ public enum FlowStepKind: Hashable, Sendable {
     case whatsNew(FlowVersion)
     /// Shown once to a fresh install.
     case onboarding
+    /// Shown once, the first time the app reports the event: a setup page after a purchase, a tip
+    /// after a first save state. Never part of the launch queue, for new and existing installs alike.
+    case moment(FlowEvent)
 
     var rank: Int {
         switch self {
         case .required: return 0
         case .whatsNew: return 1
         case .onboarding: return 2
+        case .moment: return 3
         }
     }
 }

@@ -13,14 +13,33 @@ public final class FlowEngine {
     public private(set) var index: Int = 0
     private let store: FlowStore
     private var releasedLocalNetwork = false
+    /// Nil for the launch flow.
+    public let event: FlowEvent?
 
+    /// The launch flow: required steps, what's new and onboarding.
     public init(steps: [FlowStep], context: FlowContext, store: FlowStore) {
         precondition(Set(steps.map(\.id)).count == steps.count, "FlowStep ids must be unique")
         self.context = context
         self.store = store
-        self.queue = Self.queue(from: steps, context: context, store: store)
+        self.event = nil
+        self.queue = Self.queue(from: steps, context: context, store: store, event: nil)
         noteCurrentStep()
         if queue.isEmpty { recordFinished() }
+    }
+
+    /// The flow for something that just happened: the `.moment(event)` steps not yet completed,
+    /// in registration order. Pass the same step list as the launch flow.
+    ///
+    /// Make one each time the app reports the event; `isPresenting` is false when there is nothing
+    /// to show. Finishing it leaves `lastFinishedVersion` alone, so a moment that fires before the
+    /// launch flow has run does not turn a fresh install into an upgrade.
+    public init(event: FlowEvent, steps: [FlowStep], context: FlowContext, store: FlowStore) {
+        precondition(Set(steps.map(\.id)).count == steps.count, "FlowStep ids must be unique")
+        self.context = context
+        self.store = store
+        self.event = event
+        self.queue = Self.queue(from: steps, context: context, store: store, event: event)
+        noteCurrentStep()
     }
 
     // MARK: State
@@ -90,14 +109,16 @@ public final class FlowEngine {
     }
 
     private func recordFinished() {
+        guard event == nil else { return }
         store.lastFinishedVersion = context.currentVersion
     }
 
-    private static func queue(from steps: [FlowStep], context: FlowContext, store: FlowStore) -> [FlowStep] {
+    private static func queue(from steps: [FlowStep], context: FlowContext, store: FlowStore,
+                              event: FlowEvent?) -> [FlowStep] {
         steps.enumerated()
             .filter { _, step in
                 (store.completedRevision(of: step.id) ?? 0) < step.revision
-                    && applies(step.kind, context: context)
+                    && applies(step.kind, context: context, event: event)
                     && step.condition(context)
             }
             .sorted { lhs, rhs in
@@ -109,8 +130,11 @@ public final class FlowEngine {
             .map(\.element)
     }
 
-    private static func applies(_ kind: FlowStepKind, context: FlowContext) -> Bool {
+    private static func applies(_ kind: FlowStepKind, context: FlowContext, event: FlowEvent?) -> Bool {
+        if let event { return kind == .moment(event) }
         switch kind {
+        case .moment:
+            return false
         case .required:
             return true
         case .onboarding:
