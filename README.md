@@ -1,17 +1,26 @@
 # PVOnboarding
 
-First-run onboarding, what's-new pages and required interstitials for iCube and iFly, decided by one engine.
+Use PVOnboardingCore for persistence and eligibility, and PVOnboarding for SwiftUI on iOS 17, Catalyst 17, tvOS 17, macOS 14 and visionOS 1.
 
-Design: `docs/superpowers/specs/2026-11-21-onboarding-framework-design.md` in Provenance-Emu/iCube.
+Build a FlowEngine.setup with stable step identifiers, a unique defaults prefix and the old completion key. Pass evidence of an existing library as hasPriorData. For a manual Settings presentation pass replay: true to isolate progress. Use FlowEngine(event:steps:context:store:) for contextual moments without changing the launch version.
 
-## Status
+Keep a FlowCoordinator in State for each presentation. Use .flowHost for a full-screen presentation (a sheet on macOS) or FlowHost inside an existing app sheet. Switch on the step ID to supply a FlowPage or custom content. The app owns routing, deciding when presentation is safe, and deferring discovery until localNetworkAllowed. Write draft settings in onContinue. Skip and Skip All never call it. Required pages have no skip or back action. Call next only after a required operation succeeds.
 
-- `PVOnboardingCore` (built, tested): `FlowStep`, `FlowContext`, `FlowStore` and `FlowEngine`. Foundation only.
-- Moments (built, tested): a `.moment(event)` step is shown once, the first time the app reports the event (`FlowEngine(event:steps:context:store:)`), and never at launch. For a setup page after a purchase or a tip after a first save state.
-- The SwiftUI host (`FlowHost`, the stock page, iOS and tvOS presentation) is not built yet.
+## Installation
 
-## Test
+Add the package to your SwiftPM manifest.
 
-```bash
-swift test
+```swift
+.package(url: "https://github.com/Provenance-Emu/PVOnboarding.git", exact: "1.0.0")
 ```
+
+Add the products to the targets that use them.
+
+```swift
+.product(name: "PVOnboardingCore", package: "PVOnboarding"),
+.product(name: "PVOnboarding", package: "PVOnboarding")
+```
+
+Import both modules when constructing a flow in SwiftUI. Foundation-only clients can use PVOnboardingCore on its own.
+
+Run `swift test` on macOS to check ordering, progress, resume, replay, network gating and required steps.
